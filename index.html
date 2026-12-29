@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>القرآن الكريم مع تفسير السعدي</title>
+<title>القرآن الكريم وتفسير السعدي وصحيح البخاري ومسلم</title>
 <meta name="description" content="اقرأ القرآن الكريم مع تفسير السعدي (تيسير الكريم الرحمن) آية بآية.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&display=swap">
 <style>
@@ -32,12 +32,13 @@ small{opacity:.7}
 #sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:5;display:flex;align-items:flex-end}
 #sheet[hidden]{display:none}
 #panel{background:var(--card);width:100%;max-width:760px;margin:auto auto 0;max-height:80vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px;text-align:justify}
+.big{display:block;width:100%;padding:22px;margin-bottom:12px;font-size:22px;color:var(--ac)}
 footer{text-align:center;font-size:14px;opacity:.7;padding:16px}
 </style>
 </head>
 <body>
 <header>
-  <button id="home">السور</button>
+  <button id="home">الرئيسية</button>
   <h1 id="title">القرآن الكريم</h1>
   <button id="minus" aria-label="تصغير الخط">أ−</button>
   <button id="plus" aria-label="تكبير الخط">أ+</button>
@@ -45,7 +46,7 @@ footer{text-align:center;font-size:14px;opacity:.7;padding:16px}
 </header>
 <main id="app">جارٍ التحميل…</main>
 <div id="sheet" hidden><div id="panel" role="dialog" aria-modal="true"></div></div>
-<footer>النص والتفسير من Quran.com — تفسير «تيسير الكريم الرحمن» للشيخ عبدالرحمن السعدي رحمه الله</footer>
+<footer>النص والتفسير من Quran.com، والأحاديث من الموسوعة الحديثية بالدرر السنية — تفسير «تيسير الكريم الرحمن» للشيخ عبدالرحمن السعدي رحمه الله</footer>
 <script>
 const API='https://api.quran.com/api/v4';
 const $=id=>document.getElementById(id);
@@ -155,7 +156,59 @@ async function page(p){
   }catch(e){if(mine===token)fail(()=>page(p))}
 }
 
-function route(){const p=Number((location.hash.match(/^#p(\d+)$/)||[])[1]);p>=1&&p<=604?page(p):list()}
+const BOOKS={bukhari:['صحيح البخاري',6216],muslim:['صحيح مسلم',3088]};
+function home(){
+  token++;close();$('title').textContent='القرآن والسنة';app.textContent='';
+  [['القرآن الكريم مع تفسير السعدي','q'],['صحيح البخاري','bukhari'],['صحيح مسلم','muslim']].forEach(([t,h])=>{const b=btn(t,()=>location.hash=h);b.className='big';app.append(b)});
+}
+let jn=0;
+function dorar(word,book){
+  return new Promise((ok,no)=>{
+    const cb='dorar_cb'+(++jn),sc=document.createElement('script');
+    const done=()=>{clearTimeout(t);sc.remove();window[cb]=()=>{}};
+    const t=setTimeout(()=>{done();no(new Error('timeout'))},15000);
+    window[cb]=d=>{done();ok(d.ahadith.result)};
+    sc.onerror=()=>{done();no(new Error('load'))};
+    sc.src='https://dorar.net/dorar_api.json?skey='+encodeURIComponent(word)+'&s%5B%5D='+book+'&callback='+cb;
+    document.head.append(sc);
+  });
+}
+function hadith(k){
+  const mine=++token,[name,id]=BOOKS[k];close();$('title').textContent=name;app.textContent='';
+  const q=el('input'),box=el('div');q.placeholder='اكتب كلمة أو جزءًا من الحديث';q.enterKeyHint='search';
+  let seq=0;
+  const search=async()=>{
+    const w=q.value.trim(),my=++seq;if(!w)return;
+    box.textContent='جارٍ البحث في الدرر السنية…';
+    try{
+      const html=await dorar(w,id);if(mine!==token||my!==seq)return;
+      const doc=new DOMParser().parseFromString(html,'text/html');
+      box.textContent='';
+      doc.querySelectorAll('.hadith').forEach(h=>{
+        const c=el('section','aya');c.append(el('p','',h.textContent.replace(/^\s*\d+\s*-\s*/,'').trim()));
+        const i=h.nextElementSibling;
+        if(i&&i.classList.contains('hadith-info')){
+          const d=el('small');
+          i.querySelectorAll('.info-subtitle').forEach(l=>{
+            let v='',x=l.nextSibling;
+            while(x&&!(x.classList&&x.classList.contains('info-subtitle'))){v+=x.textContent;x=x.nextSibling}
+            d.append(el('div','',l.textContent.trim()+' '+v.trim()));
+          });
+          c.append(d);
+        }
+        box.append(c);
+      });
+      if(!box.children.length)box.textContent='لا توجد نتائج في '+name+'.';
+      else box.prepend(el('p','','المصدر: الموسوعة الحديثية — الدرر السنية. تظهر أول النتائج فقط.'));
+    }catch(e){if(mine===token&&my===seq){box.textContent='';box.append(el('p','','تعذر الاتصال بالدرر السنية.'),btn('إعادة المحاولة',search))}}
+  };
+  q.onkeydown=e=>{if(e.key==='Enter'){q.blur();search()}};
+  app.append(q,Object.assign(btn('بحث',search),{className:'sura'}),box);
+}
+function route(){
+  const h=location.hash.slice(1),p=Number((h.match(/^p(\d+)$/)||[])[1]);
+  if(p>=1&&p<=604)page(p);else if(h==='q')list();else if(BOOKS[h])hadith(h);else home();
+}
 async function start(){
   try{chapters=(await get('/chapters?language=ar')).chapters;route();onhashchange=route}
   catch(e){fail(start)}
@@ -166,7 +219,7 @@ function size(d){fs=Math.min(48,Math.max(20,fs+d));document.documentElement.styl
 $('plus').onclick=()=>size(3);$('minus').onclick=()=>size(-3);size(0);
 if(store.get('dark')==='1')document.documentElement.classList.add('dark');
 $('mode').onclick=()=>store.set('dark',document.documentElement.classList.toggle('dark')?'1':'0');
-$('home').onclick=()=>{location.hash='';list()};
+$('home').onclick=()=>{location.hash='';home()};
 start();
 </script>
 </body>
