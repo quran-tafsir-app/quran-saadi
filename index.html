@@ -203,7 +203,12 @@ function hadith(k){
     }catch(e){if(mine===token&&my===seq){box.textContent='';box.append(el('p','','تعذر الاتصال بالدرر السنية.'),btn('إعادة المحاولة',search))}}
   };
   q.onkeydown=e=>{if(e.key==='Enter'){q.blur();search()}};
-  app.append(q,Object.assign(btn('بحث',search),{className:'sura'}),box);
+  const link=el('a','','افتح البحث في موقع الدرر السنية ↗');
+  link.target='_blank';link.rel='noopener';
+  const set=()=>link.href='https://dorar.net/hadith/search?q='+encodeURIComponent(q.value.trim())+'&s%5B%5D='+id;
+  q.oninput=set;set();
+  app.append(q,Object.assign(btn('بحث',search),{className:'sura'}),el('p','center'),box);
+  app.querySelector('p.center').append(link);
 }
 function route(){
   const h=location.hash.slice(1),p=Number((h.match(/^p(\d+)$/)||[])[1]);
