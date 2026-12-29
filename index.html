@@ -14,6 +14,7 @@ body{margin:0;background:var(--bg);color:var(--fg);font-family:Amiri,serif;font-
 header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;gap:8px;align-items:center;z-index:1}
 h1{font-size:18px;margin:0;flex:1;color:var(--ac)}
 main{max-width:760px;margin:auto;padding:12px}
+select{width:100%;font:inherit;padding:6px;border-radius:10px;background:var(--card);color:var(--fg);border:1px solid var(--line);margin-bottom:8px}
 button,input{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:6px 12px;min-height:42px}
 button{cursor:pointer}
 input{width:100%;margin-bottom:10px}
@@ -75,14 +76,30 @@ function paragraphs(html){
 
 const ar=n=>Number(n).toLocaleString('ar-EG',{useGrouping:false});
 const go=p=>location.hash='p'+p;
-function close(){$('sheet').hidden=true;document.querySelectorAll('.ayah.on').forEach(e=>e.classList.remove('on'))}
+function close(){player.pause();$('sheet').hidden=true;document.querySelectorAll('.ayah.on').forEach(e=>e.classList.remove('on'))}
 function open(...nodes){const p=$('panel');p.textContent='';p.append(...nodes);$('sheet').hidden=false;p.scrollTop=0}
 function btn(label,fn){const b=el('button','',label);b.onclick=fn;return b}
 
+const READERS=[['Alafasy_128kbps','مشاري العفاسي'],['Husary_128kbps','محمود خليل الحصري'],['Abdul_Basit_Murattal_192kbps','عبدالباسط عبدالصمد'],['Minshawy_Murattal_128kbps','محمد صديق المنشاوي'],['Abdurrahmaan_As-Sudais_192kbps','عبدالرحمن السديس'],['MaherAlMuaiqly128kbps','ماهر المعيقلي'],['Yasser_Ad-Dussary_128kbps','ياسر الدوسري']];
+const player=new Audio();
 function ask(key){
-  const [s,a]=key.split(':'),row=el('div','nav');
-  row.append(btn('نعم',()=>showTafsir(key)),btn('لا',close));
-  open(el('p','center','تبي تفسير الآية '+ar(a)+' من سورة '+chapters[s-1].name_arabic+'؟'),row);
+  player.pause();
+  const [s,a]=key.split(':').map(Number),sel=el('select'),msg=el('p','center');
+  READERS.forEach(([v,t])=>{const o=el('option','',t);o.value=v;sel.append(o)});
+  sel.value=store.get('reader')||READERS[0][0];
+  const play=btn('▶ استماع',()=>{
+    if(!player.paused){player.pause();return}
+    msg.textContent='';
+    player.src='https://everyayah.com/data/'+sel.value+'/'+String(s).padStart(3,'0')+String(a).padStart(3,'0')+'.mp3';
+    player.play().catch(e=>{if(e.name!=='AbortError')msg.textContent='تعذر تشغيل الصوت.'});
+  });
+  player.onplaying=()=>play.textContent='⏸ إيقاف';
+  player.onpause=player.onended=()=>play.textContent='▶ استماع';
+  player.onerror=()=>msg.textContent='تعذر تشغيل الصوت.';
+  sel.onchange=()=>{store.set('reader',sel.value);player.pause()};
+  const row=el('div','nav');
+  row.append(play,btn('التفسير',()=>{player.pause();showTafsir(key)}),btn('إغلاق',close));
+  open(el('p','center','الآية '+ar(a)+' من سورة '+chapters[s-1].name_arabic),sel,row,msg);
 }
 async function showTafsir(key){
   const [s,a]=key.split(':').map(Number),wait=el('p','center','جارٍ التحميل…');
