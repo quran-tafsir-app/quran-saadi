@@ -161,54 +161,13 @@ function home(){
   token++;close();$('title').textContent='القرآن والسنة';app.textContent='';
   [['القرآن الكريم مع تفسير السعدي','q'],['صحيح البخاري','bukhari'],['صحيح مسلم','muslim']].forEach(([t,h])=>{const b=btn(t,()=>location.hash=h);b.className='big';app.append(b)});
 }
-let jn=0;
-function dorar(word,book){
-  return new Promise((ok,no)=>{
-    const cb='dorar_cb'+(++jn),sc=document.createElement('script');
-    const done=()=>{clearTimeout(t);sc.remove();window[cb]=()=>{}};
-    const t=setTimeout(()=>{done();no(new Error('timeout'))},15000);
-    window[cb]=d=>{done();ok(d.ahadith.result)};
-    sc.onerror=()=>{done();no(new Error('load'))};
-    sc.src='https://dorar.net/dorar_api.json?skey='+encodeURIComponent(word)+'&s%5B%5D='+book+'&callback='+cb;
-    document.head.append(sc);
-  });
-}
 function hadith(k){
-  const mine=++token,[name,id]=BOOKS[k];close();$('title').textContent=name;app.textContent='';
-  const q=el('input'),box=el('div');q.placeholder='اكتب كلمة أو جزءًا من الحديث';q.enterKeyHint='search';
-  let seq=0;
-  const search=async()=>{
-    const w=q.value.trim(),my=++seq;if(!w)return;
-    box.textContent='جارٍ البحث في الدرر السنية…';
-    try{
-      const html=await dorar(w,id);if(mine!==token||my!==seq)return;
-      const doc=new DOMParser().parseFromString(html,'text/html');
-      box.textContent='';
-      doc.querySelectorAll('.hadith').forEach(h=>{
-        const c=el('section','aya');c.append(el('p','',h.textContent.replace(/^\s*\d+\s*-\s*/,'').trim()));
-        const i=h.nextElementSibling;
-        if(i&&i.classList.contains('hadith-info')){
-          const d=el('small');
-          i.querySelectorAll('.info-subtitle').forEach(l=>{
-            let v='',x=l.nextSibling;
-            while(x&&!(x.classList&&x.classList.contains('info-subtitle'))){v+=x.textContent;x=x.nextSibling}
-            d.append(el('div','',l.textContent.trim()+' '+v.trim()));
-          });
-          c.append(d);
-        }
-        box.append(c);
-      });
-      if(!box.children.length)box.textContent='لا توجد نتائج في '+name+'.';
-      else box.prepend(el('p','','المصدر: الموسوعة الحديثية — الدرر السنية. تظهر أول النتائج فقط.'));
-    }catch(e){if(mine===token&&my===seq){box.textContent='';box.append(el('p','','تعذر الاتصال بالدرر السنية.'),btn('إعادة المحاولة',search))}}
-  };
-  q.onkeydown=e=>{if(e.key==='Enter'){q.blur();search()}};
-  const link=el('a','','افتح البحث في موقع الدرر السنية ↗');
-  link.target='_blank';link.rel='noopener';
-  const set=()=>link.href='https://dorar.net/hadith/search?q='+encodeURIComponent(q.value.trim())+'&s%5B%5D='+id;
-  q.oninput=set;set();
-  app.append(q,Object.assign(btn('بحث',search),{className:'sura'}),el('p','center'),box);
-  app.querySelector('p.center').append(link);
+  token++;close();const [name,id]=BOOKS[k];$('title').textContent=name;app.textContent='';
+  const f=el('form'),q=el('input'),b=el('button','sura','ابحث في '+name);
+  q.placeholder='اكتب كلمة أو جزءًا من الحديث';q.required=true;q.type='search';
+  f.append(q,b);
+  f.onsubmit=e=>{e.preventDefault();const w=q.value.trim();if(w)location.href='https://dorar.net/hadith/search?q='+encodeURIComponent(w)+'&s%5B%5D='+id};
+  app.append(f,el('p','center','تظهر النتائج في موقع الدرر السنية. للرجوع اضغط زر الرجوع في المتصفح.'));
 }
 function route(){
   const h=location.hash.slice(1),p=Number((h.match(/^p(\d+)$/)||[])[1]);
