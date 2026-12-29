@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>القرآن الكريم مع تفسير السعدي</title>
+<meta name="description" content="اقرأ القرآن الكريم مع تفسير السعدي (تيسير الكريم الرحمن) آية بآية.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Amiri:wght@400;700&display=swap">
+<style>
+:root{--bg:#faf7f0;--card:#fff;--fg:#222;--ac:#17624a;--line:#e5ddcc;--fs:28px}
+.dark{--bg:#111512;--card:#1a201c;--fg:#e8e4da;--ac:#6fcaa8;--line:#2e3832}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:Amiri,serif;font-size:18px;line-height:1.9}
+header{position:sticky;top:0;background:var(--card);border-bottom:1px solid var(--line);padding:8px 12px;display:flex;gap:8px;align-items:center;z-index:1}
+h1{font-size:18px;margin:0;flex:1;color:var(--ac)}
+main{max-width:760px;margin:auto;padding:12px}
+button,input{font:inherit;background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:6px 12px;min-height:42px}
+button{cursor:pointer}
+input{width:100%;margin-bottom:10px}
+.sura{display:flex;justify-content:space-between;width:100%;margin-bottom:8px}
+small{opacity:.7}
+.aya{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;scroll-margin-top:70px}
+.text{font-family:'Amiri Quran',Amiri,serif;font-size:var(--fs);line-height:2.3}
+.taf{border-top:1px solid var(--line);margin-top:10px;padding-top:6px;text-align:justify}
+.basmala{text-align:center}
+.nav{display:flex;justify-content:space-between;gap:8px;margin:12px 0}
+footer{text-align:center;font-size:14px;opacity:.7;padding:16px}
+</style>
+</head>
+<body>
+<header>
+  <button id="home">السور</button>
+  <h1 id="title">القرآن الكريم</h1>
+  <button id="minus" aria-label="تصغير الخط">أ−</button>
+  <button id="plus" aria-label="تكبير الخط">أ+</button>
+  <button id="mode" aria-label="الوضع الليلي">◐</button>
+</header>
+<main id="app">جارٍ التحميل…</main>
+<footer>النص والتفسير من Quran.com — تفسير «تيسير الكريم الرحمن» للشيخ عبدالرحمن السعدي رحمه الله</footer>
+<script>
+const API='https://api.quran.com/api/v4';
+const $=id=>document.getElementById(id);
+const app=$('app');
+let chapters=[],basmala='',token=0;
+const store={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+async function get(path){const r=await fetch(API+path);if(!r.ok)throw new Error(r.status);return r.json()}
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function fail(retry){app.textContent='';app.append(el('p','','تعذر التحميل، تأكد من اتصال الإنترنت.'));const b=el('button','','إعادة المحاولة');b.onclick=retry;app.append(b)}
+
+async function tafsir(n){
+  const map={};let page=1;
+  while(page){
+    const d=await get(`/tafsirs/91/by_chapter/${n}?per_page=50&page=${page}`);
+    d.tafsirs.forEach(t=>map[t.verse_key]=t.text);
+    page=d.pagination&&d.pagination.next_page;
+  }
+  return map;
+}
+function paragraphs(html){
+  const doc=new DOMParser().parseFromString(html.replace(/<\/(p|h\d|div)>|<br\s*\/?>/gi,'$&\n'),'text/html');
+  return doc.body.textContent.split('\n').map(s=>s.trim()).filter(Boolean);
+}
+
+function list(){
+  token++;$('title').textContent='القرآن الكريم';app.textContent='';
+  const q=el('input');q.placeholder='ابحث باسم السورة أو رقمها';
+  const box=el('div');app.append(q);
+  const last=store.get('last');
+  if(last&&chapters[last-1]){const b=el('button','sura','متابعة القراءة: سورة '+chapters[last-1].name_arabic);b.onclick=()=>location.hash=last;app.append(b)}
+  app.append(box);
+  const norm=s=>s.replace(/[أإآ]/g,'ا');
+  const draw=()=>{
+    box.textContent='';
+    chapters.filter(c=>norm(c.name_arabic).includes(norm(q.value.trim()))||String(c.id)===q.value.trim()).forEach(c=>{
+      const b=el('button','sura');
+      b.append(el('span','',c.id+'. '+c.name_arabic),el('small','',c.verses_count+' آية'));
+      b.onclick=()=>location.hash=c.id;box.append(b);
+    });
+  };
+  q.oninput=draw;draw();
+}
+
+async function sura(n){
+  const mine=++token,c=chapters[n-1];
+  $('title').textContent='سورة '+c.name_arabic;app.textContent='جارٍ التحميل…';scrollTo(0,0);
+  try{
+    const [v,t]=await Promise.all([get('/quran/verses/uthmani?chapter_number='+n),tafsir(n)]);
+    if(!basmala&&n!==1&&n!==9)basmala=(await get('/quran/verses/uthmani?verse_key=1:1')).verses[0].text_uthmani;
+    if(mine!==token)return;
+    app.textContent='';
+    if(n!==1&&n!==9)app.append(el('p','text basmala',basmala));
+    v.verses.forEach(a=>{
+      const num=a.verse_key.split(':')[1],card=el('section','aya');
+      card.append(el('div','text',a.text_uthmani+' ﴿'+Number(num).toLocaleString('ar-EG')+'﴾'));
+      const b=el('button','','التفسير'),box=el('div','taf');box.hidden=true;
+      const ps=paragraphs(t[a.verse_key]||'');
+      if(ps.length)ps.forEach(p=>box.append(el('p','',p)));
+      else box.append(el('p','','تفسير هذه الآية مذكور مع الآيات السابقة لها.'));
+      b.onclick=()=>box.hidden=!box.hidden;
+      card.append(b,box);app.append(card);
+    });
+    const nav=el('div','nav');
+    [[n-1,'→ السابقة'],[n+1,'التالية ←']].forEach(([i,label])=>{const b=el('button','',label);b.disabled=i<1||i>114;b.onclick=()=>location.hash=i;nav.append(b)});
+    app.append(nav);store.set('last',n);
+  }catch(e){if(mine===token)fail(()=>sura(n))}
+}
+
+function route(){const n=Number(location.hash.slice(1));n>=1&&n<=114?sura(n):list()}
+async function start(){
+  try{chapters=(await get('/chapters?language=ar')).chapters;route();onhashchange=route}
+  catch(e){fail(start)}
+}
+let fs=Number(store.get('fs'))||28;
+function size(d){fs=Math.min(48,Math.max(20,fs+d));document.documentElement.style.setProperty('--fs',fs+'px');store.set('fs',fs)}
+$('plus').onclick=()=>size(3);$('minus').onclick=()=>size(-3);size(0);
+if(store.get('dark')==='1')document.documentElement.classList.add('dark');
+$('mode').onclick=()=>store.set('dark',document.documentElement.classList.toggle('dark')?'1':'0');
+$('home').onclick=()=>{location.hash='';list()};
+start();
+</script>
+</body>
+</html>
