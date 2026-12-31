@@ -97,6 +97,8 @@ small{color:var(--muted);font-size:13px}
 #player .icon{width:42px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .has-player{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+.row b.clip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:400;font-family:Amiri,serif;font-size:18px}
+.hadith{white-space:pre-line}
 .aya p.hadith{font-size:calc(var(--fs) - 5px);line-height:2.15;margin:0;text-align:justify}
 .hcard{padding:20px 18px}
 .sanad{color:var(--muted)}
@@ -120,7 +122,7 @@ footer{text-align:center;font-size:12px;color:var(--muted);padding:8px 24px 16px
 <div id="player" hidden><button id="pinfo" aria-label="خيارات الاستماع"><b id="pname"></b><small id="pwho"></small></button></div>
 <nav id="tabs"></nav>
 <div id="sheet" hidden><div id="panel" role="dialog" aria-modal="true"></div></div>
-<footer>المصحف والتفسير من Quran.com<br>الأربعون النووية من hadith-api<br>بحث الصحيحين في الدرر السنية</footer>
+<footer>المصحف والتفسير من Quran.com<br>الأربعون النووية من hadith-api<br>رياض الصالحين من hadith-json<br>بحث الصحيحين في الدرر السنية</footer>
 <script>
 const API='https://api.quran.com/api/v4';
 const $=id=>document.getElementById(id);
@@ -417,7 +419,7 @@ function home(){
   const [w]=progress(),to=h=>()=>location.hash=h;
   app.append(hero,
     el('h2','','القرآن الكريم'),group(row('book','فهرس السور','',to('q')),row('layers','الأجزاء والأحزاب','',to('juz')),row('search','البحث في القرآن','',to('search'))),
-    el('h2','','الحديث الشريف'),group(row('book','الأربعون النووية','',to('nawawi')),row('text','صحيح البخاري','',to('bukhari')),row('text','صحيح مسلم','',to('muslim'))),
+    el('h2','','الحديث الشريف'),group(row('book','الأربعون النووية','',to('nawawi')),row('book','رياض الصالحين','',to('riyad')),row('text','صحيح البخاري','',to('bukhari')),row('text','صحيح مسلم','',to('muslim'))),
     el('h2','','متابعتي'),group(row('plan','الورد والختمة','قرأت اليوم '+ar(w.pages.length)+' من '+ar(w.goal)+' صفحات',to('plan')),row('mark','علاماتي وملاحظاتي','',to('marks'))));
 }
 function juz(){
@@ -488,22 +490,81 @@ async function download(c,b){
     relabel(b,'check','محفوظة');
   }catch(e){b.disabled=false;say('أعد المحاولة')}
 }
-let arbaeen=null;
+let arbaeen=null,riyad=null;
+function hadithView(text,n,total,prefix,source,listHash){
+  const card=el('article','aya hcard'),body=el('p','hadith'),notes=el('footer','hnotes');
+  parts(text).forEach(([c,t])=>{if(c==='takhrij')notes.append(el('p','',t));else body.append(el('span',c,t),' ')});
+  card.append(body);if(notes.childNodes.length)card.append(notes);
+  const to=d=>{const t=n+d;if(t>=1&&t<=total)location.hash=prefix+t};
+  let x,y;card.ontouchstart=e=>{x=e.touches[0].clientX;y=e.touches[0].clientY};
+  card.ontouchend=e=>{const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;if(Math.abs(dx)>70&&Math.abs(dx)>2*Math.abs(dy))to(dx>0?1:-1)};
+  const nav=el('div','nav'),prev=btn('السابق',()=>to(-1)),next=btn('التالي',()=>to(1));
+  prev.disabled=n<=1;next.disabled=n>=total;nav.append(prev,el('span','',ar(n)+' من '+ar(total)),next);
+  const sh=ib('share','مشاركة الحديث',async()=>{const all=text+'\n\n'+source;try{if(navigator.share)await navigator.share({text:all});else{await navigator.clipboard.writeText(all);relabel(sh,'check','تم النسخ')}}catch(e){}},'primary');
+  app.append(el('h2','',source),card,sh,nav,btn('رجوع للفهرس',()=>location.hash=listHash));
+}
+const loose=t=>bare(t).p.replace(/ة/g,'ه');
+async function loadRiyad(){
+  if(riyad)return riyad;
+  const r=await fetch('https://cdn.jsdelivr.net/gh/AhmedBaset/hadith-json@main/db/by_book/other_books/riyad_assalihin.json');
+  if(!r.ok)throw new Error(r.status);
+  const d=await r.json(),all=d.hadiths.slice().sort((a,b)=>a.idInBook-b.idInBook);
+  const books=d.chapters.map(c=>({id:c.id,name:c.arabic,first:all.findIndex(h=>h.chapterId===c.id),count:all.filter(h=>h.chapterId===c.id).length}))
+    .filter(c=>c.count).sort((a,b)=>a.first-b.first);
+  return riyad={all,books};
+}
+function hadithRow(i){
+  const h=riyad.all[i],m=(parts(h.arabic).find(v=>v[0]==='matn')||['',h.arabic])[1];
+  const b=row(el('span','num',ar(h.idInBook)),m.length>70?m.slice(0,70)+'…':m,'',()=>location.hash='r'+(i+1));b.querySelector('b').className='clip';return b;
+}
+async function riyadView(kind,n){
+  back('رياض الصالحين');const mine=token;app.textContent='جارٍ التحميل…';
+  try{
+    const {all,books}=await loadRiyad();
+    if(mine!==token)return;
+    app.textContent='';
+    if(kind==='r'&&all[n-1]){
+      const h=all[n-1];store.set('riyad',n);
+      const book=books.find(c=>c.id===h.chapterId);if(book)$('title').textContent=book.name;
+      hadithView(h.arabic,n,all.length,'r','رياض الصالحين، الحديث '+ar(h.idInBook),book?'k'+book.id:'riyad');return;
+    }
+    const book=kind==='k'&&books.find(c=>c.id===n);
+    if(book){
+      $('title').textContent=book.name;
+      app.append(group(...all.map((h,i)=>h.chapterId===n?hadithRow(i):null).filter(Boolean)),btn('كل الكتب',()=>location.hash='riyad'));return;
+    }
+    const q=el('input'),box=el('div'),last=Number(store.get('riyad'));q.type='search';q.placeholder='ابحث في رياض الصالحين';
+    const list=()=>box.replaceChildren(el('h2','','الكتب'),group(...books.map(c=>row('book',c.name,ar(c.count)+' حديث',()=>location.hash='k'+c.id))));
+    let wait;
+    q.oninput=()=>{clearTimeout(wait);wait=setTimeout(()=>{
+      const w=loose(q.value.trim());if(!w)return list();
+      if(!riyad.index)riyad.index=all.map(h=>loose(h.arabic));
+      const found=riyad.index.map((t,i)=>t.includes(w)?i:-1).filter(i=>i>=0);
+      box.replaceChildren(el('p','','النتائج: '+ar(found.length)+(found.length>50?' (تظهر أول ٥٠)':'')));
+      if(found.length)box.append(group(...found.slice(0,50).map(hadithRow)));
+    },300)};
+    app.append(q);
+    if(all[last-1])app.append(group(row('mark','متابعة: الحديث '+ar(all[last-1].idInBook),'',()=>location.hash='r'+last)));
+    app.append(box);list();
+  }catch(e){if(mine===token)fail(()=>riyadView(kind,n))}
+}
 const SKIP=/[\u064B-\u065F\u0670\u0640\u200B-\u200F\u202A-\u202E\u2066-\u2069]/;
 function bare(t){let p='';const at=[];for(let i=0;i<t.length;i++){if(SKIP.test(t[i]))continue;p+=t[i].replace(/[أإآٱ]/,'ا').replace('ى','ي');at.push(i)}at.push(t.length);return {p,at}}
 function parts(text){
-  const out=[],{p,at}=bare(text),piece=(c,a,b)=>{const t=text.slice(at[a],at[b]).trim();if(t)out.push([c,t])};
+  const out=[],{p,at}=bare(text),piece=(c,a,b)=>{const t=text.slice(at[a],at[b]).replace(/^[\s\u200e\u200f]+|[\s\u200e\u200f]+$/g,'');if(t)out.push([c,t])};
   const find=(re,from)=>{re.lastIndex=from;const m=re.exec(p);return m?m.index:-1};
-  let t=find(/\[?\s*(رواه|اخرجه)\s/g,0);const end=t<0?p.length:t;
+  const TK=/[\[(]*\s*(رواه|اخرجه|متفق علي)/g;let t=find(TK,0);const end=t<0?p.length:t;
   const colon=/(قال|يقول)\s*:/g;let cut=-1,m;
   while((m=colon.exec(p))&&m.index<end){cut=colon.lastIndex;if(!/^\s*(و?قال|سمعت)\s/.test(p.slice(cut)))break}
   if(cut>0){const r=/^\s*قال (رسول الله|النبي)( صلي الله عليه و ?سلم)?\s*:?/.exec(p.slice(cut));if(r)cut+=r[0].length}
-  const q=p.indexOf('"');if(q>=0&&q<end&&(cut<0||q<cut))cut=q;
+  const q=p.search(/["“«]/);if(q>=0&&q<end&&(cut<0||q<cut))cut=q;
   if(cut>0&&cut<end){piece('sanad',0,cut);piece('matn',cut,end)}else piece('matn',0,end);
   while(t>=0){
     const more=find(/وفي رواي[ةه]/g,t),stop=more<0?p.length:more;
-    piece('takhrij',t,stop);if(more<0)break;
-    t=find(/\[?\s*(رواه|اخرجه)\s/g,more);piece('matn',more,t<0?p.length:t);
+    text.slice(at[t],at[stop]).split('\n').map(l=>l.trim()).filter(Boolean).forEach(l=>{
+      const b=bare(l).p;out.push([/^[\s(\[\-]*(متفق|رواه|وهذا|اخرجه)/.test(b)||l.length<60?'takhrij':'matn',l])});
+    if(more<0)break;
+    t=find(TK,more);piece('matn',more,t<0?p.length:t);
   }
   return out;
 }
@@ -525,17 +586,8 @@ async function nawawi(n){
       q.oninput=draw;app.append(q);
       if(arbaeen[last-1])app.append(group(row('book','متابعة: الحديث '+ar(last),'',()=>location.hash='n'+last)),el('h2','','الأحاديث'));
       app.append(box);draw();return}
-    const card=el('article','aya hcard'),all=parts(h.text),body=el('p','hadith'),notes=el('footer','hnotes');
-    all.forEach(([c,t])=>{if(c==='takhrij')notes.append(el('p','',t));else body.append(el('span',c,t),' ')});
-    card.append(body);if(notes.childNodes.length)card.append(notes);
     store.set('hadith',n);
-    let x,y;card.ontouchstart=e=>{x=e.touches[0].clientX;y=e.touches[0].clientY};
-    card.ontouchend=e=>{const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;
-      if(Math.abs(dx)>70&&Math.abs(dx)>2*Math.abs(dy)){const t=n+(dx>0?1:-1);if(t>=1&&t<=arbaeen.length)location.hash='n'+t}};
-    const nav=el('div','nav'),prev=btn('السابق',()=>location.hash='n'+(n-1)),next=btn('التالي',()=>location.hash='n'+(n+1));
-    prev.disabled=n<=1;next.disabled=n>=arbaeen.length;nav.append(prev,el('span','',ar(n)+' من '+ar(arbaeen.length)),next);
-    const sh=ib('share','مشاركة الحديث',async()=>{const text=h.text+'\n\nالأربعون النووية، الحديث '+ar(n);try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);relabel(sh,'check','تم النسخ')}}catch(e){}},'primary');
-    app.append(el('h2','','الحديث '+ar(n)),card,sh,nav,btn('كل الأحاديث',()=>location.hash='nawawi'));
+    hadithView(h.text,n,arbaeen.length,'n','الأربعون النووية، الحديث '+ar(n),'nawawi');
   }catch(e){if(mine===token)fail(()=>nawawi(n))}
 }
 function hadith(k){
@@ -547,12 +599,12 @@ function hadith(k){
   app.append(f,el('p','center','تظهر النتائج في موقع الدرر السنية. للرجوع اضغط زر الرجوع في المتصفح.'));
 }
 function tabs(h){
-  const cur=/^p\d/.test(h)||h==='juz'?'q':BOOKS[h]||/^n(\d|awawi)/.test(h)?'':h;
+  const cur=/^p\d/.test(h)||h==='juz'?'q':BOOKS[h]||/^n(\d|awawi)|^[rk]\d|^riyad$/.test(h)?'':h;
   document.querySelectorAll('#tabs button').forEach(b=>b.dataset.h===cur?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
 }
 let wake=null;
 async function stayAwake(){
-  const want_=/^#(p|n)\d/.test(location.hash)||!!playing;
+  const want_=/^#(p|n|r)\d/.test(location.hash)||!!playing;
   try{
     if(want_&&!wake&&navigator.wakeLock&&document.visibilityState==='visible'){wake=await navigator.wakeLock.request('screen');wake.onrelease=()=>wake=null}
     else if(!want_&&wake){const w=wake;wake=null;await w.release()}
@@ -565,7 +617,8 @@ function route(){
   const h=location.hash.slice(1),p=Number((h.match(/^p(\d+)$/)||[])[1]);tabs(h);scrollTo(0,0);
   if(!(p>=1&&p<=604))stopAudio();
   const n=Number((h.match(/^n(\d+)$/)||[])[1]);if(n)return nawawi(n);
-  const views={juz,search,marks:marksView,plan,nawawi:()=>nawawi()};
+  const rk=h.match(/^([rk])(\d+)$/);if(rk)return riyadView(rk[1],Number(rk[2]));
+  const views={juz,search,marks:marksView,plan,nawawi:()=>nawawi(),riyad:()=>riyadView()};
   if(p>=1&&p<=604)page(p);else if(views[h])views[h]();else if(h==='q')list();else if(BOOKS[h])hadith(h);else home();
 }
 async function start(){
