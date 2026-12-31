@@ -509,8 +509,9 @@ async function loadRiyad(){
   const r=await fetch('https://cdn.jsdelivr.net/gh/AhmedBaset/hadith-json@main/db/by_book/other_books/riyad_assalihin.json');
   if(!r.ok)throw new Error(r.status);
   const d=await r.json(),all=d.hadiths.slice().sort((a,b)=>a.idInBook-b.idInBook);
-  const books=d.chapters.map(c=>({id:c.id,name:c.arabic,first:all.findIndex(h=>h.chapterId===c.id),count:all.filter(h=>h.chapterId===c.id).length}))
-    .filter(c=>c.count).sort((a,b)=>a.first-b.first);
+  const books=[];
+  for(let i=0;i<all.length;i+=100){const last=Math.min(i+100,all.length)-1;
+    books.push({id:i/100+1,from:i,to:last,name:'الأحاديث '+ar(all[i].idInBook)+' إلى '+ar(all[last].idInBook)})}
   return riyad={all,books};
 }
 function hadithRow(i){
@@ -525,16 +526,16 @@ async function riyadView(kind,n){
     app.textContent='';
     if(kind==='r'&&all[n-1]){
       const h=all[n-1];store.set('riyad',n);
-      const book=books.find(c=>c.id===h.chapterId);if(book)$('title').textContent=book.name;
-      hadithView(h.arabic,n,all.length,'r','رياض الصالحين، الحديث '+ar(h.idInBook),book?'k'+book.id:'riyad');return;
+      const book=books[Math.floor((n-1)/100)];
+      hadithView(h.arabic,n,all.length,'r','رياض الصالحين، الحديث '+ar(h.idInBook),'k'+book.id);return;
     }
     const book=kind==='k'&&books.find(c=>c.id===n);
     if(book){
       $('title').textContent=book.name;
-      app.append(group(...all.map((h,i)=>h.chapterId===n?hadithRow(i):null).filter(Boolean)),btn('كل الكتب',()=>location.hash='riyad'));return;
+      app.append(group(...all.slice(book.from,book.to+1).map((h,i)=>hadithRow(book.from+i))),btn('كل الأحاديث',()=>location.hash='riyad'));return;
     }
     const q=el('input'),box=el('div'),last=Number(store.get('riyad'));q.type='search';q.placeholder='ابحث في رياض الصالحين';
-    const list=()=>box.replaceChildren(el('h2','','الكتب'),group(...books.map(c=>row('book',c.name,ar(c.count)+' حديث',()=>location.hash='k'+c.id))));
+    const list=()=>box.replaceChildren(el('h2','','الأحاديث بالترتيب'),group(...books.map(c=>row('book',c.name,'',()=>location.hash='k'+c.id))));
     let wait;
     q.oninput=()=>{clearTimeout(wait);wait=setTimeout(()=>{
       const w=loose(q.value.trim());if(!w)return list();
